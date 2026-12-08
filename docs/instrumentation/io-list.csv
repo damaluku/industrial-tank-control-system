@@ -1,0 +1,17 @@
+
+Tag,Description,IO Type,Data Type,Proposed Address,Signal,Initial Logical Value
+LSHH101,High-high level condition,DI,BOOL,%IX0.0,24 VDC,FALSE
+LSLL101,Low-low level condition,DI,BOOL,%IX0.1,24 VDC,FALSE
+P101_START,Pump start request,DI,BOOL,%IX0.2,24 VDC,FALSE
+P101_STOP,Pump stop request,DI,BOOL,%IX0.3,24 VDC,FALSE
+P101_OL,Motor overload condition,DI,BOOL,%IX0.4,24 VDC,FALSE
+P101_FB,Pump running feedback,DI,BOOL,%IX0.5,24 VDC,FALSE
+ZSO101,Valve open feedback,DI,BOOL,%IX0.6,24 VDC,FALSE
+ZSC101,Valve closed feedback,DI,BOOL,%IX0.7,24 VDC,TRUE
+TRIP_RESET,Protective trip reset,DI,BOOL,%IX1.0,24 VDC,FALSE
+AIR_SUPPLY_OK,Instrument air healthy,DI,BOOL,%IX1.1,24 VDC,TRUE
+XV101_CMD,Isolation valve command,DO,BOOL,%QX0.0,24 VDC,FALSE
+P101_RUN_CMD,Pump starter command,DO,BOOL,%QX0.1,24 VDC,FALSE
+LT101_RAW,Raw tank level measurement,AI,INT,%IW0,4-20 mA,13824
+FT101_RAW,Raw outlet flow measurement,AI,INT,%IW1,4-20 mA,0
+LV101_RAW_OUT,Raw inlet valve command,AO,INT,%QW0,4-20 mA,0
