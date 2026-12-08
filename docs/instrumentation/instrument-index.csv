@@ -1,0 +1,15 @@
+
+Tag,Description,Instrument Type,Range,Signal,PLC IO
+LT101,Tank level transmitter,Continuous,0-2 m,4-20 mA,AI
+LIC101,Level indicating controller,Software,0-100 percent,Internal,Internal
+LSHH101,High-high level switch,Discrete,90 percent,24 VDC,DI
+LSLL101,Low-low level switch,Discrete,20 percent,24 VDC,DI
+LV101,Inlet modulating valve,Control valve,0-100 percent,4-20 mA,AO
+XV101,Inlet isolation valve,On-off valve,Open-Closed,Pneumatic,Indirect
+SOV101,Isolation valve solenoid,Solenoid,Energized-Deenergized,24 VDC,DO
+FT101,Outlet flow transmitter,Continuous,0-150 L/min,4-20 mA,AI
+ZSO101,Isolation valve open feedback,Limit switch,Open,24 VDC,DI
+ZSC101,Isolation valve closed feedback,Limit switch,Closed,24 VDC,DI
+P101,Outlet pump start command,Motor starter,Run-Stop,24 VDC,DO
+P101_FB,Pump running feedback,Auxiliary contact,Running-Stopped,24 VDC,DI
+P101_OL,Pump overload feedback,Protection contact,Healthy-Tripped,24 VDC,DI
