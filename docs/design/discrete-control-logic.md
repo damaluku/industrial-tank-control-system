@@ -56,3 +56,83 @@ Record the actual results and any discrepancies.
 
 This implementation is intended for educational
 simulation and is not a certified safety system.
+
+## Phase 4B - Equipment Control and Protection
+
+### Pump Protection
+
+Pump trip causes:
+
+- Low-low tank level
+- Motor overload
+
+The pump trip is latched and trip-dominant.
+
+A reset clears the trip only when all initiating
+pump trip conditions are absent.
+
+### Pump Control
+
+The pump requires:
+
+- System enable
+- Healthy low-low level condition
+- Healthy motor overload status
+- No latched pump trip
+- Fresh start request
+
+The pump command uses a seal-in circuit.
+
+Stop requests and protective conditions take
+priority over start requests.
+
+### Inlet Protection
+
+Inlet trip causes:
+
+- High-high tank level
+- Instrument air failure
+- Invalid level transmitter measurement
+
+The inlet trip is latched and trip-dominant.
+
+### Inlet Valve Control
+
+Opening the inlet isolation valve requires healthy
+permissives and a fresh system enable request.
+
+Resetting a trip does not automatically reopen
+the inlet isolation valve.
+
+### Restart Prevention
+
+Rising-edge detection is implemented using
+previous-state Boolean variables.
+
+A held start or enable request must not cause
+automatic restart after a protective trip.
+
+### Implementation Status
+
+- Rungs 001-004: Alarm and status logic
+- Rungs 005-006: Protective trip causes
+- Rungs 007-012: Rising-edge detection
+- Rungs 013-014: Protective trip latches
+- Rungs 015-016: Pump control
+- Rungs 017-018: Inlet valve control
+
+### Validation
+
+Execute functional tests TC-409 through TC-428.
+
+Record expected results, actual results and
+pass/fail status for each test.
+
+### Limitations
+
+All logic is intended for educational simulation.
+
+Physical motor and valve feedback verification,
+analog output override, hardware fail-safe wiring,
+alarm acknowledgement and independent safety
+functions are not yet implemented.
