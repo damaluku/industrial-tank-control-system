@@ -70,3 +70,64 @@ do not represent actual physical tank conditions.
 Physical analog input module diagnostics,
 hardware calibration and independent safety
 validation are outside the current scope.
+
+## 9. Analog Level Alarm Configuration
+
+High-level alarm:
+
+- Activation threshold: 80%
+- Clearing threshold: 75%
+- Deadband: 5 percentage points
+
+Low-level alarm:
+
+- Activation threshold: 30%
+- Clearing threshold: 35%
+- Deadband: 5 percentage points
+
+Alarm thresholds and deadbands are configurable
+design parameters.
+
+## 10. Alarm Hysteresis
+
+Boolean seal-in logic maintains each alarm
+until its respective clearing threshold
+is reached.
+
+Analog level alarms require a valid
+transmitter measurement.
+
+Invalid measurements suppress the analog
+level alarms and activate LT101_FAULT.
+
+Independent high-high and low-low switches
+remain separate from analog alarm logic.
+
+## 11. Engineering Measurement Limiting
+
+LT101_PV_LIMITED is restricted to 0-100%.
+
+The original measurement remains available
+for diagnostics.
+
+Limiting does not establish measurement validity.
+
+## 12. Control Measurement Quality
+
+LT101_CONTROL_OK requires:
+
+- LT101_VALID
+- No transmitter under-range
+- No transmitter over-range
+
+Automatic control must evaluate this signal
+before using the limited process measurement.
+
+## 13. Validation
+
+Execute functional tests TC-517 through TC-531.
+
+Record actual results and discrepancies.
+
+This implementation is intended for
+educational process simulation.
