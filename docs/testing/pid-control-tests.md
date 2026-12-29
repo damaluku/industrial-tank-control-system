@@ -1838,17 +1838,534 @@ system and is not a validated industrial safety system.
 
 ---
 
-# 40. NEXT DEVELOPMENT PHASE
+---
 
-## Phase 6D — Integral Anti-Windup and Bumpless Transfer
+# 40. PHASE 6D — INTEGRAL ANTI-WINDUP AND BUMPLESS TRANSFER
 
-The next development phase will introduce:
+## 40.1 Objective
 
-- Dynamic integral contribution limits
-- Saturation-aware integral anti-windup
+The objective of Phase 6D is to improve the existing PID
+controller by introducing dynamic integral limiting,
+saturation-aware anti-windup and bumpless operating
+mode transfer.
+
+The following functions are verified:
+
+- Manual demand limiting
+- Combined bias, proportional and derivative calculation
+- Dynamic lower integral limit
+- Dynamic upper integral limit
+- Positive saturation anti-windup
+- Negative saturation anti-windup
+- Recovery from controller saturation
 - Manual-mode integral tracking
-- Automatic controller initialization
 - Manual-to-automatic bumpless transfer
 - Automatic-to-manual command tracking
-- Controlled restart following protective trips
-- Regression testing
+- Protective integral reset
+- Controlled controller restart
+- Regression testing of existing controller functions
+
+---
+
+## 40.2 Additional Controller Variables
+
+| Variable | Type | Description |
+|---|---|---|
+| LIC101_MAN_LIMITED | REAL | Limited manual valve demand |
+| LIC101_PD_BASE | REAL | Combined bias, proportional and derivative contribution |
+| LIC101_I_MIN | REAL | Dynamic lower integral limit |
+| LIC101_I_MAX | REAL | Dynamic upper integral limit |
+| LIC101_I_MAN_TRACK | REAL | Manual-mode integral tracking value |
+| LIC101_I_AUTO_TRACK | REAL | Automatic transfer initialization value |
+| LIC101_I_AUTO_SEL | REAL | Selected automatic integral contribution |
+| LIC101_I_MODE_SEL | REAL | Selected operating-mode integral contribution |
+
+---
+
+## 40.3 Ladder Logic Reference
+
+| Rung | Function | Block | Output |
+|---|---|---|---|
+| G01 | Manual demand limiting | LIMIT | LIC101_MAN_LIMITED |
+| G02 | Combined bias, P and D calculation | ADD | LIC101_PD_BASE |
+| G03 | Dynamic lower integral limit | SUB | LIC101_I_MIN |
+| G04 | Dynamic upper integral limit | SUB | LIC101_I_MAX |
+| G05 | Manual-mode integral tracking | SUB | LIC101_I_MAN_TRACK |
+| G06 | Automatic transfer initialization | SUB | LIC101_I_AUTO_TRACK |
+| G07 | Automatic integral selection | SEL | LIC101_I_AUTO_SEL |
+| G08 | Manual/automatic integral selection | SEL | LIC101_I_MODE_SEL |
+| G09 | Manual command tracking | Conditional MOVE | LV101_MANUAL |
+| E05 | Modified dynamic integral limiting | LIMIT | LIC101_I_LIMITED |
+| E06 | Modified integral storage and protective reset | SEL | LIC101_I_TERM |
+
+All nine additional ladder rungs and both modified
+integral controller rungs were visually verified
+using OpenPLC debugger screenshots.
+
+---
+
+## 40.4 Controller Logic
+
+### Manual Demand Limiting
+
+```iecst
+LIC101_MAN_LIMITED := LIMIT(
+    0.0,
+    LV101_MANUAL,
+    100.0
+);
+```
+
+### Combined Bias, P and D Calculation
+
+```iecst
+LIC101_PD_BASE := LIC101_P_RAW + LIC101_D_TERM;
+```
+
+### Dynamic Integral Limits
+
+```iecst
+LIC101_I_MIN := 0.0 - LIC101_PD_BASE;
+
+LIC101_I_MAX := 100.0 - LIC101_PD_BASE;
+```
+
+### Manual Mode Integral Tracking
+
+```iecst
+LIC101_I_MAN_TRACK := LIC101_MAN_LIMITED
+                      - LIC101_PD_BASE;
+```
+
+### Automatic Transfer Initialization
+
+```iecst
+LIC101_I_AUTO_TRACK := LV101_OUTPUT
+                       - LIC101_PD_BASE;
+```
+
+### Modified Integral Limiting
+
+```iecst
+LIC101_I_LIMITED := LIMIT(
+    LIC101_I_MIN,
+    LIC101_I_CANDIDATE,
+    LIC101_I_MAX
+);
+```
+
+### Automatic Integral Selection
+
+```iecst
+LIC101_I_AUTO_SEL := SEL(
+    LIC101_D_READY,
+    LIC101_I_AUTO_TRACK,
+    LIC101_I_LIMITED
+);
+```
+
+### Manual/Automatic Integral Selection
+
+```iecst
+LIC101_I_MODE_SEL := SEL(
+    AUTO_MODE,
+    LIC101_I_MAN_TRACK,
+    LIC101_I_AUTO_SEL
+);
+```
+
+### Integral Storage and Protective Reset
+
+```iecst
+LIC101_I_TERM := SEL(
+    LV101_PERMISSIVE,
+    0.0,
+    LIC101_I_MODE_SEL
+);
+```
+
+### Manual Command Tracking
+
+```iecst
+IF AUTO_MODE THEN
+    LV101_MANUAL := LV101_OUTPUT;
+END_IF;
+```
+
+---
+
+# 41. PHASE 6D FUNCTIONAL TESTS
+
+## 41.1 Dynamic Integral Limit Tests
+
+### Controller Configuration
+
+- Setpoint = 60%
+- Proportional gain = 2.0
+- Integral gain = 0.1
+- Derivative gain = 0.5
+- Controller bias = 50%
+- Derivative contribution settled near zero
+
+| Test ID | Raw Input | PV | PD Base | I_MIN | I_MAX | Status |
+|---|---:|---:|---:|---:|---:|---|
+| TC-643 | 13824 | 50% | 70 | -70 | 30 | Observed |
+| TC-644 | 20736 | 75% | 20 | -20 | 80 | Not Run |
+| TC-645 | 6912 | 25% | 120 | -120 | -20 | Not Run |
+
+Dynamic integral limits constrain the combined
+controller demand instead of applying fixed,
+independent integral limits.
+
+---
+
+## 41.2 Upper Saturation Anti-Windup Test
+
+### Test ID: TC-646
+
+### Test Conditions
+
+- Process variable = 50%
+- Setpoint = 60%
+- Manual demand initially = 40%
+- Normal operating permissives satisfied
+- Automatic mode enabled following manual tracking
+
+### Expected Results
+
+| Variable | Expected Saturated Value |
+|---|---:|
+| LIC101_PD_BASE | 70.0 |
+| LIC101_I_MAX | 30.0 |
+| LIC101_I_TERM | 30.0 |
+| LIC101_PID_RAW | Approximately 100.0 |
+| PID_OUTPUT | 100.0 |
+
+### Acceptance Criteria
+
+The integral contribution must not exceed its
+dynamically calculated upper limit.
+
+**Status: Not Run**
+
+---
+
+## 41.3 Lower Saturation Anti-Windup Test
+
+### Test ID: TC-647
+
+### Test Conditions
+
+- Process variable = 75%
+- Setpoint = 60%
+- Manual demand initially = 40%
+- Normal operating permissives satisfied
+- Automatic mode enabled following manual tracking
+
+### Expected Results
+
+| Variable | Expected Saturated Value |
+|---|---:|
+| LIC101_PD_BASE | 20.0 |
+| LIC101_I_MIN | -20.0 |
+| LIC101_I_TERM | -20.0 |
+| LIC101_PID_RAW | Approximately 0.0 |
+| PID_OUTPUT | 0.0 |
+
+### Acceptance Criteria
+
+The integral contribution must not fall below its
+dynamically calculated lower limit.
+
+**Status: Not Run**
+
+---
+
+## 41.4 Recovery From Saturation Tests
+
+| Test ID | Description | Test Action | Expected Result | Status |
+|---|---|---|---|---|
+| TC-648 | Upper saturation recovery | Increase PV from 50% to 75% following upper saturation | Controller responds downward without excessive accumulated positive integral | Not Run |
+| TC-649 | Lower saturation recovery | Decrease PV from 75% to 50% following lower saturation | Controller responds upward without excessive accumulated negative integral | Not Run |
+
+Exact transient controller behavior depends on the
+measurement step, derivative response and PLC scan timing.
+
+---
+
+## 41.5 Manual Mode Integral Tracking Tests
+
+### Test Configuration
+
+- AUTO_MODE = FALSE
+- Process variable = 50%
+- Setpoint = 60%
+- Combined bias, P and D contribution = 70%
+- Normal valve operating permissives satisfied
+
+| Test ID | Manual Demand | Expected Integral | Expected PID Output | Expected LV101_OUTPUT | Status |
+|---|---:|---:|---:|---:|---|
+| TC-650 | 40% | -30% | 40% | 40% | Not Run |
+| TC-651 | 80% | 10% | 80% | 80% | Not Run |
+
+The calculated PID demand must track the manual
+valve command during manual operation.
+
+---
+
+## 41.6 Manual-to-Automatic Bumpless Transfer Test
+
+### Test ID: TC-652
+
+### Test Procedure
+
+1. Establish manual operation.
+2. Set the manual valve demand to 40%.
+3. Confirm that the PID demand tracks the manual demand.
+4. Switch AUTO_MODE to TRUE.
+5. Observe the valve command during the transition.
+
+### Expected Results
+
+| Operating Stage | Expected Valve Command |
+|---|---|
+| Manual operation | 40% |
+| First automatic scan | Approximately 40% |
+| Subsequent automatic scans | Normal PID correction |
+
+### Acceptance Criteria
+
+No unintended step change occurs during the first
+automatic scan, assuming unchanged process inputs
+and normal operating permissives.
+
+**Status: Not Run**
+
+---
+
+## 41.7 Automatic-to-Manual Bumpless Transfer Test
+
+### Test ID: TC-653
+
+### Test Procedure
+
+1. Establish normal automatic operation.
+2. Observe LV101_OUTPUT.
+3. Confirm LV101_MANUAL tracks the valve command.
+4. Switch to manual mode without changing the demand.
+5. Verify that the valve continues at the tracked command.
+6. Verify that manual demand adjustment becomes available.
+
+**Expected Result: No unintended valve command step**
+
+**Status: Not Run**
+
+---
+
+## 41.8 Protective Override Integration Test
+
+### Test ID: TC-654
+
+Activate the simulated high-high level switch during
+automatic operation.
+
+| Variable | Expected Value |
+|---|---|
+| INLET_TRIP | TRUE |
+| XV101_CMD | FALSE |
+| LV101_PERMISSIVE | FALSE |
+| LIC101_I_TERM | 0.0 |
+| LIC101_D_TERM | 0.0 |
+| LV101_OUTPUT | 0.0 |
+| LV101_RAW_OUT | 0 |
+
+Protective overrides must take priority over integral
+tracking and automatic controller operation.
+
+**Status: Not Run**
+
+---
+
+## 41.9 Controlled Restart Test
+
+### Test ID: TC-655
+
+### Test Procedure
+
+1. Clear the high-high level condition.
+2. Confirm the existing trip remains latched.
+3. Perform a valid trip reset.
+4. Issue a new system enable rising edge.
+5. Confirm that all operating permissives are restored.
+6. Observe automatic controller initialization.
+
+### Expected Result
+
+The first enabled automatic scan initializes the
+controller using the previously closed valve command.
+
+Normal PID correction resumes following initialization.
+
+**Status: Not Run**
+
+---
+
+## 41.10 Regression Test
+
+### Test ID: TC-656
+
+Verify the following existing functions:
+
+- Manual valve control
+- Automatic valve control
+- Controller output limiting
+- Measurement quality override
+- Integral retention at zero process error
+- Derivative reset during disabled operation
+- Trip latching and controlled restart
+
+Manual-mode integral tracking intentionally replaces
+the preliminary manual-mode integral reset behavior
+introduced in Phase 6B.
+
+Integral retention at zero error is expected under
+stable, unsaturated automatic operating conditions.
+
+**Status: Not Run**
+
+---
+
+# 42. DEBUGGER VERIFICATION RECORD
+
+| Variable | Expected | Observed | Result |
+|---|---:|---:|---|
+| LIC101_MAN_LIMITED | 0.0 | 0.0 | Match |
+| LIC101_PD_BASE | 70.0 | 70.0 | Match |
+| LIC101_I_MIN | -70.0 | -70.0 | Match |
+| LIC101_I_MAX | 30.0 | 30.0 | Match |
+| LIC101_I_MAN_TRACK | -70.0 | -70.0 | Match |
+| LIC101_I_AUTO_TRACK | -70.0 | -70.0 | Match |
+| LIC101_I_LIMITED | 0.1 | 0.1 | Match |
+| LIC101_I_AUTO_SEL | -70.0 | -70.0 | Match |
+| LIC101_I_MODE_SEL | -70.0 | -70.0 | Match |
+| LIC101_I_TERM | 0.0 with permissive unavailable | 0.0 | Match |
+
+The observed values demonstrate correct implementation
+of the dynamic integral limits, tracking calculations
+and integral selection logic.
+
+---
+
+# 43. PHASE 6D TEST EXECUTION RECORD
+
+| Test ID | Description | Actual Result / Evidence | Status |
+|---|---|---|---|
+| TC-643 | Normal dynamic integral limits | -70 and 30 observed | Observed |
+| TC-644 | Dynamic limits at 75% PV | Pending | Not Run |
+| TC-645 | Dynamic limits at 25% PV | Pending | Not Run |
+| TC-646 | Upper saturation anti-windup | Pending | Not Run |
+| TC-647 | Lower saturation anti-windup | Pending | Not Run |
+| TC-648 | Upper saturation recovery | Pending | Not Run |
+| TC-649 | Lower saturation recovery | Pending | Not Run |
+| TC-650 | Manual tracking at 40% | Pending | Not Run |
+| TC-651 | Manual tracking at 80% | Pending | Not Run |
+| TC-652 | Manual-to-automatic transfer | Pending | Not Run |
+| TC-653 | Automatic-to-manual transfer | Pending | Not Run |
+| TC-654 | Protective override integration | Pending | Not Run |
+| TC-655 | Controlled controller restart | Pending | Not Run |
+| TC-656 | Controller regression testing | Pending | Not Run |
+
+---
+
+# 44. CONSOLIDATED TEST COVERAGE
+
+| Phase | Test Range | Planned Tests |
+|---|---|---:|
+| 6A — Proportional Control | TC-601 to TC-617 | 17 |
+| 6B — Integral Control | TC-618 to TC-630 | 13 |
+| 6C — Derivative Control | TC-631 to TC-642 | 12 |
+| 6D — Anti-Windup and Bumpless Transfer | TC-643 to TC-656 | 14 |
+| **Total** | **TC-601 to TC-656** | **56** |
+
+## Phase 6D Results Summary
+
+| Metric | Result |
+|---|---:|
+| Planned Tests | 14 |
+| Confirmed Passed | 0 |
+| Observed | 1 |
+| Failed | 0 |
+| Not Run | 13 |
+
+Update the execution statuses following confirmation
+of all functional test results.
+
+---
+
+# 45. PHASE 6D ACCEPTANCE CHECKLIST
+
+- [x] Dynamic integral limits implemented.
+- [x] Manual demand limiting implemented.
+- [x] Manual integral tracking implemented.
+- [x] Automatic transfer initialization implemented.
+- [x] Automatic and manual integral selection implemented.
+- [x] Protective integral reset implemented.
+- [x] Manual command tracking implemented.
+- [x] Ladder configurations visually verified.
+- [ ] Complete ladder execution sequence confirmed.
+- [ ] Upper saturation anti-windup verified.
+- [ ] Lower saturation anti-windup verified.
+- [ ] Saturation recovery verified.
+- [ ] Manual-mode tracking verified.
+- [ ] Manual-to-automatic transfer verified.
+- [ ] Automatic-to-manual transfer verified.
+- [ ] Protective overrides verified.
+- [ ] Controlled restart verified.
+- [ ] Regression tests verified.
+- [ ] All simulation forces removed.
+- [ ] Phase 6D changes committed to Git.
+
+**Phase 6D Status: Implementation Verified — Functional Acceptance Pending**
+
+---
+
+# 46. CONCLUSION
+
+Phase 6D introduces dynamic integral limiting and
+operating-mode tracking to the LIC-101 PID controller.
+
+These improvements are intended to reduce integral
+windup during saturation and prevent unnecessary
+valve command disturbances during mode transitions.
+
+The implementation has been visually verified.
+
+Final functional acceptance remains subject to
+confirmation of TC-643 through TC-656.
+
+---
+
+# 47. DOCUMENT REVISION HISTORY
+
+| Version | Description | Author |
+|---|---|---|
+| 1.0 | Phase 6A proportional controller | Damian Aluku |
+| 1.1 | Phase 6B integral controller | Damian Aluku |
+| 1.2 | Phase 6C derivative controller | Damian Aluku |
+| 1.3 | Phase 6D anti-windup and bumpless transfer | Damian Aluku |
+
+---
+
+# 48. NEXT DEVELOPMENT PHASE
+
+## Phase 6E — Dynamic Tank Process Simulation
+
+The next phase will introduce a mathematical tank
+process model based on volumetric material balance.
+
+The simulated level transmitter will respond to
+the calculated tank volume, inlet valve command
+and outlet pump operation.
+
+This will enable closed-loop process simulation
+without requiring physical instrumentation.
