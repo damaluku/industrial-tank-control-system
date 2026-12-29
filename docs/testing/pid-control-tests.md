@@ -1132,19 +1132,723 @@ a validated industrial safety or process control system.
 
 ---
 
-# 30. NEXT DEVELOPMENT PHASE
+---
 
-## Phase 6C — Derivative Control and Complete PID Controller
+# 30. PHASE 6C — DERIVATIVE CONTROL AND COMPLETE PID CONTROLLER
+
+## 30.1 Objective
+
+The objective of Phase 6C is to extend the existing
+proportional-integral controller by introducing filtered
+derivative control.
+
+Derivative action responds to changes in the measured
+process variable and provides an additional corrective
+contribution to the controller output.
+
+The implementation uses derivative-on-measurement to
+reduce derivative kick caused by changes in the setpoint.
+
+The following functions are verified:
+
+- Derivative controller readiness
+- Process variable difference calculation
+- Derivative rate calculation
+- Raw derivative contribution
+- First-order derivative filtering
+- Derivative storage and reset
+- Previous process variable storage
+- Previous controller enable storage
+- Derivative kick prevention
+- Complete PID controller calculation
+- Controller output limiting
+- Protective override integration
+
+---
+
+## 30.2 Controller Configuration
+
+| Parameter | Value |
+|---|---|
+| Controller Tag | LIC-101 |
+| Controller Type | PID |
+| Controller Action | Reverse Acting |
+| Derivative Method | Derivative on Measurement |
+| Normal Setpoint | 60% |
+| Proportional Gain (Kp) | 2.0 |
+| Integral Gain (Ki) | 0.1 |
+| Derivative Gain (Kd) | 0.5 |
+| Derivative Filter Coefficient | 0.2 |
+| Controller Bias | 50% |
+| PLC Task Interval | 100 ms |
+| Calculation Interval | 0.1 seconds |
+| Minimum Controller Output | 0% |
+| Maximum Controller Output | 100% |
+
+Controller gains and filtering parameters remain
+preliminary training values, pending dynamic process
+simulation and controller tuning.
+
+---
+
+## 30.3 Additional Controller Variables
+
+| Variable | Type | Initial Value | Description |
+|---|---|---:|---|
+| LIC101_KD | REAL | 0.5 | Derivative gain |
+| LIC101_D_ALPHA | REAL | 0.2 | Derivative filter coefficient |
+| LIC101_D_READY | BOOL | FALSE | Derivative controller readiness |
+| LIC101_D_PREV_ENABLE | BOOL | FALSE | Previous controller enable state |
+| LIC101_D_PV_PREV | REAL | 50.0 | Previous process measurement |
+| LIC101_D_PV_DIFF | REAL | 0.0 | Previous measurement minus current measurement |
+| LIC101_D_RATE | REAL | 0.0 | Measurement difference per second |
+| LIC101_D_RAW | REAL | 0.0 | Unfiltered derivative contribution |
+| LIC101_D_FILTER_ERR | REAL | 0.0 | Derivative filter difference |
+| LIC101_D_FILTER_DELTA | REAL | 0.0 | Derivative filter increment |
+| LIC101_D_CANDIDATE | REAL | 0.0 | Proposed filtered derivative contribution |
+| LIC101_D_TERM | REAL | 0.0 | Stored filtered derivative contribution |
+| LIC101_PID_RAW | REAL | 0.0 | Combined unrestricted PID output |
+
+---
+
+## 30.4 Ladder Logic Reference
+
+| Rung | Function | Block | Output |
+|---|---|---|---|
+| F01 | Derivative controller readiness | Series contacts | LIC101_D_READY |
+| F02 | Process variable difference | SUB | LIC101_D_PV_DIFF |
+| F03 | Derivative rate calculation | DIV | LIC101_D_RATE |
+| F04 | Raw derivative contribution | MUL | LIC101_D_RAW |
+| F05 | Derivative filter difference | SUB | LIC101_D_FILTER_ERR |
+| F06 | Derivative filter increment | MUL | LIC101_D_FILTER_DELTA |
+| F07 | Filtered derivative calculation | ADD | LIC101_D_CANDIDATE |
+| F08 | Derivative contribution storage and reset | SEL | LIC101_D_TERM |
+| F09 | Complete PID calculation | ADD | LIC101_PID_RAW |
+| F10 | Previous process variable storage | MOVE | LIC101_D_PV_PREV |
+| F11 | Previous controller enable storage | Contact and coil | LIC101_D_PREV_ENABLE |
+| D05 | Modified controller output limiting | LIMIT | PID_OUTPUT |
+
+All 11 additional ladder rungs and the modified D05
+rung have been visually reviewed and verified using
+OpenPLC debugger screenshots.
+
+---
+
+## 30.5 Derivative Controller Equations
+
+### Derivative Controller Readiness
+
+```iecst
+LIC101_D_READY := LIC101_I_ENABLE
+                  AND LIC101_D_PREV_ENABLE;
+```
+
+### Process Variable Difference
+
+```iecst
+LIC101_D_PV_DIFF := LIC101_D_PV_PREV
+                    - LT101_PV_LIMITED;
+```
+
+### Derivative Rate
+
+```iecst
+LIC101_D_RATE := LIC101_D_PV_DIFF / LIC101_DT;
+```
+
+### Raw Derivative Contribution
+
+```iecst
+LIC101_D_RAW := LIC101_KD * LIC101_D_RATE;
+```
+
+### Derivative Filter Difference
+
+```iecst
+LIC101_D_FILTER_ERR := LIC101_D_RAW - LIC101_D_TERM;
+```
+
+### Derivative Filter Increment
+
+```iecst
+LIC101_D_FILTER_DELTA := LIC101_D_ALPHA
+                        * LIC101_D_FILTER_ERR;
+```
+
+### Filtered Derivative Calculation
+
+```iecst
+LIC101_D_CANDIDATE := LIC101_D_TERM
+                      + LIC101_D_FILTER_DELTA;
+```
+
+### Derivative Contribution Storage and Reset
+
+```iecst
+LIC101_D_TERM := SEL(
+    LIC101_D_READY,
+    0.0,
+    LIC101_D_CANDIDATE
+);
+```
+
+### Complete PID Controller Calculation
+
+```iecst
+LIC101_PID_RAW := LIC101_PI_RAW + LIC101_D_TERM;
+```
+
+### Previous Process Variable Storage
+
+```iecst
+LIC101_D_PV_PREV := LT101_PV_LIMITED;
+```
+
+### Previous Controller Enable Storage
+
+```iecst
+LIC101_D_PREV_ENABLE := LIC101_I_ENABLE;
+```
+
+### Controller Output Limiting
+
+```iecst
+PID_OUTPUT := LIMIT(
+    0.0,
+    LIC101_PID_RAW,
+    100.0
+);
+```
+
+---
+
+## 30.6 Test Preconditions
+
+- [x] All 11 derivative controller rungs implemented.
+- [x] Existing D05 rung modified.
+- [x] OpenPLC simulation running.
+- [x] Debugger connected.
+- [x] Derivative controller variables available.
+- [x] Controller configuration established.
+- [x] Functional tests completed, as reported by the developer.
+
+Testing was performed in a simulated environment.
+
+Integral gain was temporarily set to zero where required
+to isolate and verify derivative behavior.
+
+---
+
+# 31. PHASE 6C FUNCTIONAL TESTS
+
+## 31.1 Controller Readiness Tests
+
+| Test ID | Description | Test Condition | Expected Result | Status |
+|---|---|---|---|---|
+| TC-631 | Derivative disabled in manual mode | AUTO_MODE = FALSE | D_READY = FALSE; D_TERM = 0.0 | Pass |
+| TC-632 | Derivative readiness in automatic mode | Automatic mode enabled, permissives satisfied and PV stable at 50% | D_READY becomes TRUE after two consecutive enabled scans; D_TERM settles near zero | Pass |
+
+### Results Interpretation
+
+The derivative controller correctly responds to controller
+enable conditions.
+
+Derivative action remains disabled during manual operation
+and the first enabled automatic scan.
+
+**Result: Pass**
+
+---
+
+## 31.2 Rising Process Variable Tests
+
+### Test Configuration
+
+| Variable | Value |
+|---|---:|
+| LIC101_KD | 0.5 |
+| LIC101_KI | 0.0 |
+| LIC101_D_ALPHA | 0.2 |
+| LIC101_DT | 0.1 |
+| Previous Process Variable | 50% |
+| New Process Variable | 75% |
+
+### Test Action
+
+Change LT101_RAW from 13824 to 20736.
+
+### Theoretical First-Scan Results
+
+| Variable | Expected Value |
+|---|---:|
+| LIC101_D_PV_DIFF | -25.0 |
+| LIC101_D_RATE | -250.0 |
+| LIC101_D_RAW | -125.0 |
+| LIC101_D_FILTER_ERR | -125.0 |
+| LIC101_D_FILTER_DELTA | -25.0 |
+| LIC101_D_CANDIDATE | -25.0 |
+| LIC101_D_TERM | -25.0 |
+
+### Functional Results
+
+| Test ID | Description | Expected Behavior | Status |
+|---|---|---|---|
+| TC-633 | Rising process variable response | Negative derivative contribution | Pass |
+| TC-634 | Derivative filtering | Filtered derivative contribution attenuates the raw derivative response | Pass |
+
+The exact first-scan values above are theoretical
+acceptance references.
+
+Successful functional behavior was confirmed by the
+developer. Individual high-resolution transient logs
+were not included in this document revision.
+
+**Result: Pass**
+
+---
+
+## 31.3 Falling Process Variable Tests
+
+### Test Configuration
+
+| Parameter | Value |
+|---|---:|
+| Previous Process Variable | 75% |
+| New Process Variable | 50% |
+| Derivative Gain | 0.5 |
+| Filter Coefficient | 0.2 |
+| Calculation Interval | 0.1 seconds |
+
+### Test Action
+
+Allow the derivative contribution to settle near zero.
+
+Change LT101_RAW from 20736 to 13824.
+
+### Theoretical First-Scan Results
+
+| Variable | Expected Value |
+|---|---:|
+| LIC101_D_PV_DIFF | 25.0 |
+| LIC101_D_RATE | 250.0 |
+| LIC101_D_RAW | 125.0 |
+| LIC101_D_TERM | 25.0 |
+
+### Functional Results
+
+| Test ID | Description | Expected Behavior | Status |
+|---|---|---|---|
+| TC-635 | Falling process variable response | Positive derivative contribution | Pass |
+| TC-636 | Derivative filter decay | Derivative contribution gradually returns toward zero when PV becomes constant | Pass |
+
+### Expected Derivative Filter Decay
+
+| PLC Scan | Rising PV Contribution | Falling PV Contribution |
+|---:|---:|---:|
+| 1 | -25.0 | 25.0 |
+| 2 | -20.0 | 20.0 |
+| 3 | -16.0 | 16.0 |
+| 4 | -12.8 | 12.8 |
+| 5 | -10.24 | 10.24 |
+| 10 | -3.3554 | 3.3554 |
+| 20 | -0.3603 | 0.3603 |
+| 30 | -0.0387 | 0.0387 |
+
+These values represent the expected mathematical
+response of the implemented first-order filter.
+
+**Result: Pass**
+
+---
+
+## 31.4 Derivative Kick Prevention Test
+
+### Test ID: TC-637
+
+### Objective
+
+Verify that changing the controller setpoint does not
+produce a direct derivative response when the measured
+process variable remains unchanged.
+
+### Test Configuration
+
+- Process variable = 50%
+- Initial setpoint = 60%
+- New setpoint = 70%
+- Proportional gain = 2.0
+- Integral gain = 0.0
+- Controller bias = 50%
+- Initial integral and derivative terms = 0.0
+
+### Expected Results
+
+| Parameter | Before Setpoint Change | After Setpoint Change |
+|---|---:|---:|
+| Setpoint | 60% | 70% |
+| Process Variable | 50% | 50% |
+| Process Error | 10 | 20 |
+| Proportional Term | 20% | 40% |
+| Derivative Term | 0% | 0% |
+| PID Output | 70% | 90% |
+
+### Results Interpretation
+
+The derivative controller responded to changes in the
+measured process variable rather than changes in the
+controller setpoint.
+
+No direct derivative kick was reported.
+
+**Result: Pass**
+
+---
+
+## 31.5 Manual Mode Derivative Reset Test
+
+### Test ID: TC-638
+
+### Objective
+
+Verify that derivative action is disabled during manual
+controller operation.
+
+### Test Procedure
+
+1. Establish automatic operation.
+2. Introduce a nonzero derivative contribution.
+3. Switch the controller to manual mode.
+4. Monitor the derivative readiness and stored contribution.
+
+### Expected Results
+
+| Variable | Expected Value |
+|---|---|
+| AUTO_MODE | FALSE |
+| LIC101_I_ENABLE | FALSE |
+| LIC101_D_READY | FALSE |
+| LIC101_D_PREV_ENABLE | FALSE after state storage |
+| LIC101_D_TERM | 0.0 |
+
+**Result: Pass**
+
+---
+
+## 31.6 Protective Override Integration Test
+
+### Test ID: TC-639
+
+### Test Action
+
+Activate the simulated high-high level switch during
+automatic controller operation.
+
+### Expected Results
+
+| Variable | Expected Value |
+|---|---|
+| LSHH101 | TRUE |
+| INLET_TRIP | TRUE |
+| XV101_CMD | FALSE |
+| LV101_PERMISSIVE | FALSE |
+| LIC101_I_ENABLE | FALSE |
+| LIC101_D_READY | FALSE |
+| LIC101_D_TERM | 0.0 |
+| LV101_OUTPUT | 0.0 |
+| LV101_RAW_OUT | 0 |
+
+### Acceptance Criteria
+
+Protective override logic takes priority over the PID
+controller demand.
+
+Derivative accumulation and storage are reset when
+automatic controller operation becomes unavailable.
+
+**Result: Pass**
+
+---
+
+## 31.7 Controlled Controller Restart Test
+
+### Test ID: TC-640
+
+### Objective
+
+Verify correct derivative initialization following
+a protective trip and controlled system restart.
+
+### Expected Results
+
+| Operating Condition | D_READY | Derivative Behavior |
+|---|---|---|
+| Active inlet trip | FALSE | Reset to zero |
+| Trip cause cleared but trip latched | FALSE | Remains zero |
+| Trip reset but restart pending | FALSE | Remains zero |
+| First enabled automatic scan | FALSE | Remains zero |
+| Second consecutive enabled scan | TRUE | Normal derivative calculation resumes |
+
+### Results Interpretation
+
+The previous-controller-enable storage prevents
+derivative action during the first enabled scan.
+
+Previous process variable storage ensures that the
+controller uses the correct measurement history.
+
+**Result: Pass**
+
+---
+
+## 31.8 Zero Derivative Gain Test
+
+### Test ID: TC-641
+
+### Test Procedure
+
+1. Allow the stored derivative contribution to settle
+   at approximately zero.
+2. Set LIC101_KD to 0.0.
+3. Introduce a process variable change.
+4. Observe the raw and filtered derivative contributions.
+
+### Expected Results
+
+| Variable | Expected Value |
+|---|---:|
+| LIC101_KD | 0.0 |
+| LIC101_D_RAW | 0.0 |
+| LIC101_D_TERM | Approximately 0.0 |
+
+Restore LIC101_KD to 0.5 following testing.
+
+**Result: Pass**
+
+---
+
+## 31.9 Complete PID Output Limiting Test
+
+### Test ID: TC-642
+
+### Objective
+
+Verify that the combined proportional, integral and
+derivative controller demand remains within the
+configured output range after final output limiting.
+
+### Expected Results
+
+| Unrestricted PID Demand | Expected PID_OUTPUT |
+|---:|---:|
+| -20.0% | 0% |
+| 0.0% | 0% |
+| 50.0% | 50% |
+| 100.0% | 100% |
+| 170.5% | 100% |
+
+### Debugger Verification
+
+The following operating condition was observed directly:
+
+| Variable | Observed Value |
+|---|---:|
+| LIC101_PID_RAW | 170.5 |
+| Lower Output Limit | 0.0 |
+| Upper Output Limit | 100.0 |
+| PID_OUTPUT | 100.0 |
+
+The controller output limiting block produced the
+expected result during upper output saturation.
+
+The remaining functional conditions were confirmed
+by the project developer.
+
+**Result: Pass**
+
+---
+
+# 32. DEBUGGER VERIFICATION RECORD
+
+## 32.1 Stable Measurement Condition
+
+| Variable | Expected | Observed | Result |
+|---|---:|---:|---|
+| LT101_PV_LIMITED | 50.0 | 50.0 | Match |
+| LIC101_D_PV_PREV | 50.0 | 50.0 | Match |
+| LIC101_D_PV_DIFF | 0.0 | 0.0 | Match |
+| LIC101_DT | 0.1 | 0.1 | Match |
+| LIC101_KD | 0.5 | 0.5 | Match |
+| LIC101_D_ALPHA | 0.2 | 0.2 | Match |
+| LIC101_D_RATE | 0.0 | 0.0 | Match |
+| LIC101_D_RAW | 0.0 | 0.0 | Match |
+| LIC101_D_FILTER_ERR | 0.0 | 0.0 | Match |
+| LIC101_D_FILTER_DELTA | 0.0 | 0.0 | Match |
+| LIC101_D_CANDIDATE | 0.0 | 0.0 | Match |
+| LIC101_D_TERM | 0.0 | 0.0 | Match |
+| LIC101_PI_RAW | 70.0 | 70.0 | Match |
+| LIC101_PID_RAW | 70.0 | 70.0 | Match |
+
+## 32.2 Saturated Controller Condition
+
+| Variable | Expected | Observed | Status |
+|---|---:|---:|---|
+| LIC101_PID_RAW | 170.5 | 170.5 | Pass |
+| PID_OUTPUT | 100.0 | 100.0 | Pass |
+
+---
+
+# 33. PHASE 6C TEST EXECUTION RECORD
+
+| Test ID | Description | Evidence | Status |
+|---|---|---|---|
+| TC-631 | Derivative disabled in manual mode | Developer confirmation and debugger observation | Pass |
+| TC-632 | Derivative readiness in automatic mode | Developer confirmation | Pass |
+| TC-633 | Rising process variable | Developer confirmation | Pass |
+| TC-634 | Derivative filtering | Developer confirmation | Pass |
+| TC-635 | Falling process variable | Developer confirmation | Pass |
+| TC-636 | Derivative filter decay | Developer confirmation | Pass |
+| TC-637 | Derivative kick prevention | Developer confirmation | Pass |
+| TC-638 | Manual mode derivative reset | Developer confirmation | Pass |
+| TC-639 | Protective override integration | Developer confirmation | Pass |
+| TC-640 | Controlled controller restart | Developer confirmation | Pass |
+| TC-641 | Zero derivative gain | Developer confirmation | Pass |
+| TC-642 | Complete PID output limiting | Developer confirmation and debugger screenshot | Pass |
+
+---
+
+# 34. PHASE 6C TEST SUMMARY
+
+| Metric | Result |
+|---|---:|
+| Total Planned Tests | 12 |
+| Total Executed Tests | 12 |
+| Passed | 12 |
+| Failed | 0 |
+| Blocked | 0 |
+| Not Run | 0 |
+| Execution Progress | 100% |
+| Reported Pass Rate | 100% |
+
+All 12 Phase 6C functional tests were reported as
+successfully completed by the project developer.
+
+Ladder logic configuration and selected steady-state
+debugger values were independently reviewed through
+screenshots.
+
+Individual transient data logs have not been included
+in this document revision.
+
+**Overall Phase 6C Test Result: PASS**
+
+---
+
+# 35. CONSOLIDATED PID TEST COVERAGE
+
+| Phase | Test Case Range | Planned |
+|---|---|---:|
+| Phase 6A — Proportional Control | TC-601 to TC-617 | 17 |
+| Phase 6B — Integral Control | TC-618 to TC-630 | 13 |
+| Phase 6C — Derivative Control | TC-631 to TC-642 | 12 |
+| **Total** | **TC-601 to TC-642** | **42** |
+
+Retain the actual execution statuses recorded in the
+Phase 6A and Phase 6B sections when calculating the
+overall PID test pass rate.
+
+---
+
+# 36. ENGINEERING OBSERVATIONS AND IMPROVEMENTS
+
+| Reference | Observation | Proposed Engineering Improvement |
+|---|---|---|
+| IMP-601 | Integral accumulation continues during saturation | Implement saturation-aware anti-windup |
+| IMP-602 | Integral contribution resets during manual mode | Implement bumpless mode transfer |
+| IMP-603 | Controller gains are preliminary | Perform dynamic process tuning |
+| IMP-604 | Derivative response depends on measurement quality and scan interval | Verify measurement filtering and timing during dynamic simulation |
+
+These improvements will be addressed in subsequent
+development phases.
+
+---
+
+# 37. PHASE 6C ACCEPTANCE CHECKLIST
+
+- [x] Derivative controller readiness implemented.
+- [x] Process variable difference calculation implemented.
+- [x] Derivative rate calculation implemented.
+- [x] Raw derivative contribution implemented.
+- [x] First-order derivative filter implemented.
+- [x] Derivative storage and reset implemented.
+- [x] Previous process variable storage implemented.
+- [x] Previous controller enable storage implemented.
+- [x] Complete PID calculation implemented.
+- [x] Controller output limiting modified.
+- [x] All Phase 6C ladder rungs visually verified.
+- [x] Rising process variable response verified.
+- [x] Falling process variable response verified.
+- [x] Derivative filtering verified.
+- [x] Derivative kick prevention verified.
+- [x] Manual mode derivative reset verified.
+- [x] Protective override integration verified.
+- [x] Controlled restart verified.
+- [x] Zero derivative gain response verified.
+- [x] Controller output limiting verified.
+- [x] All 12 Phase 6C tests reported passed.
+- [x] Phase 6C test documentation completed.
+- [ ] Initial controller settings restored and confirmed.
+- [ ] Simulation forces removed and confirmed.
+- [ ] Phase 6C changes committed to Git.
+
+**Phase 6C Status: Functional Tests Passed — Developer Confirmed**
+
+---
+
+# 38. CONCLUSION
+
+The complete proportional-integral-derivative controller
+has been implemented within the TankControlSystem
+simulation.
+
+The controller combines proportional correction,
+integral accumulation and filtered derivative action
+to calculate the inlet control valve demand.
+
+The implementation introduces derivative-on-measurement,
+derivative filtering, controlled initialization and
+protective override integration.
+
+All 12 Phase 6C functional tests were reported passed.
+
+The PLC controller is now ready for the introduction
+of integral anti-windup and bumpless mode transfer.
+
+The project remains a simulated educational control
+system and is not a validated industrial safety system.
+
+---
+
+# 39. DOCUMENT REVISION HISTORY
+
+| Version | Description | Author |
+|---|---|---|
+| 1.0 | Phase 6A proportional controller and test results | Damian Aluku |
+| 1.1 | Phase 6B integral controller and functional tests | Damian Aluku |
+| 1.2 | Phase 6C derivative controller and completed functional tests | Damian Aluku |
+
+---
+
+# 40. NEXT DEVELOPMENT PHASE
+
+## Phase 6D — Integral Anti-Windup and Bumpless Transfer
 
 The next development phase will introduce:
 
-- Rate of change of the process variable
-- Derivative gain
-- Derivative contribution calculation
-- Derivative on measurement
-- Derivative kick prevention
-- Derivative filtering
-- Previous measurement storage
-- Complete proportional-integral-derivative calculation
-- Controller output integration
-- Derivative controller functional verification
+- Dynamic integral contribution limits
+- Saturation-aware integral anti-windup
+- Manual-mode integral tracking
+- Automatic controller initialization
+- Manual-to-automatic bumpless transfer
+- Automatic-to-manual command tracking
+- Controlled restart following protective trips
+- Regression testing
