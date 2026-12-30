@@ -2358,14 +2358,59 @@ confirmation of TC-643 through TC-656.
 
 # 48. NEXT DEVELOPMENT PHASE
 
-## Phase 6E — Dynamic Tank Process Simulation
+## Phase 6E.1 — Dynamic Tank Process Simulation
 
-The next phase will introduce a mathematical tank
-process model based on volumetric material balance.
+### Objective
 
-The simulated level transmitter will respond to
-the calculated tank volume, inlet valve command
-and outlet pump operation.
+Validate the dynamic tank process model, simulated
+transmitter feedback, inlet and outlet flow calculations,
+volume accumulation, and closed-loop integration.
 
-This will enable closed-loop process simulation
-without requiring physical instrumentation.
+### Simulation Configuration
+
+| Parameter | Value |
+|---|---:|
+| Tank capacity | 10000 L |
+| Initial tank volume | 5000 L |
+| Initial tank level | 50% |
+| Maximum inlet flow | 100 L/s |
+| Requested outlet flow | 50 L/s |
+| Simulation time step | 0.1 s |
+| Minimum transmitter raw value | 0 |
+| Maximum transmitter raw value | 27648 |
+
+### Test Results
+
+| Test ID | Description | Expected Result | Status |
+|---|---|---|---|
+| TC-657 | Physical transmitter source selection | Physical raw input selected when simulation is disabled | Pending |
+| TC-658 | Simulated transmitter source selection | Simulated raw input selected when simulation is enabled | Pending |
+| TC-659 | Simulation disabled | Tank volume remains constant despite nonzero net flow | Pending |
+| TC-660 | Balanced inlet and outlet flow | Tank volume remains constant at equal flows | Pending |
+| TC-661 | Positive net flow | Tank volume increases | Pending |
+| TC-662 | Negative net flow | Tank volume decreases | Pending |
+| TC-663 | Inlet isolation valve closed | Simulated inlet flow becomes zero | Baseline observed |
+| TC-664 | Outlet pump stopped | Simulated outlet flow becomes zero | Baseline observed |
+| TC-665 | Outlet flow limiting | Outlet flow request restricted to 0–100 L/s | Pending |
+| TC-666 | Simulation reset | Tank volume returns to 5000 L | Pending |
+| TC-667 | Tank volume limiting | Tank volume remains within 0–10000 L | Pending |
+| TC-668 | Closed-loop PID integration | Controller responds to simulated level feedback | Pending |
+
+### Observed Baseline
+
+- Tank volume: 5000 L
+- Normalized tank level: 0.5
+- Simulated transmitter raw value: 13824
+- Inlet flow: 0 L/s
+- Outlet flow: 0 L/s
+- Net flow: 0 L/s
+- Tank volume change: 0 L
+
+### Conclusion
+
+The dynamic tank simulation has been implemented
+through rungs H01–H14.
+
+Baseline calculations have been verified through
+OpenPLC debugging. Dynamic functional tests must
+be completed before final acceptance.
